@@ -1,7 +1,5 @@
-import backend.app.services.notion_API as notion_API
+import app.services.notion_API as notion_API
 from datetime import date, timedelta
-
-import json
 
 # key refers to the row name given in notion
 def find_key(data, target_key, path=""):    # search function to find the detail I am looking for 

@@ -1,10 +1,14 @@
-from backend.app.services.notion_script import format_absence_data
+from app.services.notion_script import format_absence_data
 import holidays
 from datetime import date, timedelta
 
-from openpyxl import load_workbook
+from openpyxl import load_workbook  # for editting workbooks
 
 from enum import IntEnum
+
+from pathlib import Path
+
+TEMPLATE_PATH = Path(__file__).resolve().parents[2] / "templates" / "Monthly Timesheet.xlsx"    # get the file that this script will edit
 
 def get_details_from_user(): 
     name = input("Full name: ") 
@@ -19,10 +23,10 @@ def get_holidays(period=""):
     return sg_holidays
 
 def load_wb(month): 
-    wb = load_workbook("Monthly Timesheet.xlsx")
-
-    wb.sheetnames          # ['Jan-Feb', 'Feb-Mar', 'Mar-Apr']
-    ws = wb[month]     # select by name
+    wb = load_workbook(TEMPLATE_PATH)
+    ws_name = wb.sheetnames[0]
+    ws = wb[ws_name]
+    ws.title = month
     return wb, ws
 
 def fill_particulars(self): 
@@ -34,20 +38,6 @@ def fill_particulars(self):
                 row[1].value = self.nric_last_four
             case "Internship Position held:": 
                 row[1].value = self.position
-                
-def change_month_to_numbers(month: str) -> dict[str, int]: 
-    start, end = month.split("-")
-    months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-    month_nums = {}
-    if start not in months or end not in months: 
-        print("Error: Invalid month")
-        return
-    for i, n in enumerate(months): 
-        if n == start: 
-            month_nums["start"] = i + 1
-        if n == end: 
-            month_nums["end"] = i + 1
-    return month_nums
                 
 class Col(IntEnum):
     DATE = 0
@@ -75,40 +65,44 @@ def fill_dates_and_attendance(self):
             row[Col.ATTENDANCE].value = "Absent"
         elif date.isoweekday() <= 5:  # Mon starts at 1, Sun = 7
             row[Col.ATTENDANCE].value = "Full Day Work"
-            row[Col.WORKING_HOURS].value = "10 a.m. to 7 p.m."
+            row[Col.WORKING_HOURS].value = self.work_hours
         row[0].offset(row=1).value = ""       #Hardcoded to reset the next cell down to "", so that for months with only 30 days there won't be an empty/ cell with bad data
     
 class EditExcel: 
-    def __init__(self, month: str, work_hours: str, user: str, nric: str, pos: str):
-        self.month=month
+    def __init__(self, period_start: date, period_end: date, work_hours: str, user: str, nric: str, pos: str):
+        self.period_start = period_start
+        self.period_end = period_end
+        # set the month to 1 word if it's the same start and end months (aug), if not it is set to start_month - end_month (aug-sep)
+        if period_start.month == period_end.month: 
+            self.month = period_start.strftime("%B")[0:3]   # get the month in string and cut the string to only have the first 3 letters
+        else: 
+            self.month=f"{period_start.strftime("%B")[0:3]}-{period_end.strftime("%B")[0:3]}"
+        # work hours will be the string field to fill into the attendence sheet. Input in the format the user wants the string to be in
         self.work_hours=work_hours
         self.user=user
         self.nric_last_four=nric
-        self.position=pos
+        self.position=pos   # role/ position in the company 
     def edit_excel(self):
+        new_file = Path(__file__).resolve().parents[2] / "results" / f'{self.month} Timesheet.xlsx'
         self.wb, self.ws = load_wb(self.month)
         self.fill_particulars()
         self.dates = []
-        month_in_nums = change_month_to_numbers(self.month)
-        current = date(2026, month_in_nums["start"], 21)
-        end = date(2026, month_in_nums["end"], 20)
-        while current <= end: 
+        current = self.period_start
+        while current <= self.period_end: 
             self.dates.append(current)
             current += timedelta(days=1)
-        
         self.holiday_obj = get_holidays()   # outputs a dict with key -> date and value -> holiday name (str)
         self.holiday_dates = list(self.holiday_obj.keys())
         
         self.fill_dates()
-        self.wb.save("Monthly Timesheet.xlsx")
+        new_file.unlink(missing_ok=True)
+        self.wb.save(new_file)
         
     fill_particulars = fill_particulars
     fill_dates = fill_dates_and_attendance
         
 def main(): 
-    name, target_month, work_hours, nric, role = get_details_from_user()
-    edit = EditExcel(target_month, "1000-1900", name, nric, role)
-    edit.edit_excel()
+    print(TEMPLATE_PATH)
     
 if __name__ == "__main__": 
     main()
