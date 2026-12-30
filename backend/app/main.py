@@ -1,8 +1,11 @@
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from app.schemas import * 
 from app.services.edit_excel import *
 
 app = FastAPI()
+
+XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 @app.get("/health")
 def health():
@@ -18,5 +21,6 @@ def generate(req: TimesheetRequest):
         nric=req.nric,
         pos=req.pos
     )
-    return editor.edit_excel()
+    path = editor.edit_excel()
+    return FileResponse(path, media_type=XLSX_MIME, filename=path.name)
     
