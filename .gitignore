@@ -2,6 +2,7 @@ venv/
 __pycache__/
 .env
 ~$*
-notes.mdbackend/results/
+notes.md
+backend/results/
 .DS_Store
 
